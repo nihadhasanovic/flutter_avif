@@ -4,6 +4,7 @@ import 'dart:ffi';
 import 'dart:isolate';
 import 'dart:typed_data';
 import 'package:ffi/ffi.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import 'package:flutter_avif_platform_interface/flutter_avif_ffi.dart'
     as fa_ffi;
@@ -29,6 +30,30 @@ class FlutterAvifImpl implements FlutterAvif {
     storeDartPostCObject(NativeApi.postCObject);
   }
 
+  /// Reads a [Frame] whose [Frame.data] is a view of [response]. The generated
+  /// parser copies `bytes` fields, and a decoded frame is megabytes of RGBA:
+  /// that copy ran on the UI isolate for every image.
+  @visibleForTesting
+  static Frame readFrame(List<int> response) {
+    final reader = CodedBufferReader(response, sizeLimit: PROTOBUF_SIZE_LIMIT);
+    final frame = Frame.create();
+    for (int tag = reader.readTag(); tag != 0; tag = reader.readTag()) {
+      switch (getTagFieldNumber(tag)) {
+        case 1:
+          frame.data = reader.readBytesAsView();
+        case 2:
+          frame.duration = reader.readDouble();
+        case 3:
+          frame.width = reader.readUint32();
+        case 4:
+          frame.height = reader.readUint32();
+        default:
+          reader.skipField(tag);
+      }
+    }
+    return frame;
+  }
+
   @override
   Future<Frame> decodeSingleFrameImage({required Uint8List avifBytes}) {
     final request = KeyRequest(
@@ -42,9 +67,7 @@ class FlutterAvifImpl implements FlutterAvif {
     port.handler = (response) {
       port.close();
 
-      final frame = Frame.create();
-      final codedInput = CodedBufferReader(response, sizeLimit: PROTOBUF_SIZE_LIMIT);
-      frame.mergeFromCodedBufferReader(codedInput);
+      final frame = readFrame(response);
 
       completer.complete(frame);
     };
@@ -148,9 +171,7 @@ class FlutterAvifImpl implements FlutterAvif {
     port.handler = (response) {
       port.close();
       
-      final frame = Frame.create();
-      final codedInput = CodedBufferReader(response, sizeLimit: PROTOBUF_SIZE_LIMIT);
-      frame.mergeFromCodedBufferReader(codedInput);
+      final frame = readFrame(response);
 
       completer.complete(frame);
     };

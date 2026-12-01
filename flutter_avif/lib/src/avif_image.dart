@@ -1012,8 +1012,11 @@ class MultiFrameAvifCodec implements AvifCodec {
     try {
       final avifFfi = avif_platform.FlutterAvifPlatform.api;
       avifFfi.getNextFrame(key: _key).then((frame) {
+        final data = frame.data;
         ui.decodeImageFromPixels(
-          Uint8List.fromList(frame.data),
+          // The bridge hands over the pixels as a Uint8List; copying them
+          // again cost milliseconds of the UI isolate per image.
+          data is Uint8List ? data : Uint8List.fromList(data),
           frame.width,
           frame.height,
           ui.PixelFormat.rgba8888,
@@ -1077,8 +1080,11 @@ class SingleFrameAvifCodec implements AvifCodec {
     try {
       final avifFfi = avif_platform.FlutterAvifPlatform.api;
       avifFfi.decodeSingleFrameImage(avifBytes: _bytes).then((frame) {
+        final data = frame.data;
         ui.decodeImageFromPixels(
-          Uint8List.fromList(frame.data),
+          // The bridge hands over the pixels as a Uint8List; copying them
+          // again cost milliseconds of the UI isolate per image.
+          data is Uint8List ? data : Uint8List.fromList(data),
           frame.width,
           frame.height,
           ui.PixelFormat.rgba8888,
